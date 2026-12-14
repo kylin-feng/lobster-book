@@ -1,0 +1,24 @@
+{
+  "books": [
+    {
+      "id": 1,
+      "title": "演示：AI 写作入门",
+      "author": "演示作者",
+      "price": 0,
+      "preview": "这是仓库自带的演示条目，用于展示广场卡片布局；不含任何付费内容或真实链接。",
+      "free": true,
+      "pwd": "",
+      "url": "https://example.com/books/ai-writing-demo"
+    },
+    {
+      "id": 2,
+      "title": "演示：付费解锁占位",
+      "author": "演示作者",
+      "price": 9.9,
+      "preview": "付费条目仅用于演示激活码流程。启用需要 MySQL，仓库不包含真实文档、密码或支付能力。",
+      "free": false,
+      "pwd": "",
+      "url": "https://example.com/books/paid-demo"
+    }
+  ]
+}

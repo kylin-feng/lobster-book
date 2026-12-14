@@ -1,0 +1,4 @@
+fpdf2>=2.7,<3
+PyMySQL>=1.0,<2
+# MySQL 8 默认 caching_sha2_password 认证需要
+cryptography>=41

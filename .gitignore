@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+*.spec
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+.coverage
+htmlcov/
+
+# 本地密钥与运行数据（绝不能提交）
+.env
+lobster_data.json
+lobster_data.json.corrupt-*.bak
+.lobster_device
+.lobster_sessions/
+plaza.json
+books/
+
+# 可选字体：文件较大，默认不提交（保留说明）
+assets/fonts/*.otf
+assets/fonts/*.ttf
+assets/fonts/*.ttc
+!assets/fonts/README.md
+
+# 导出物 / 临时文件
+*.pdf
+*.tmp
+.lobster-*.tmp
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lobster-book"
+version = "1.0.0"
+description = "本地 AI 写书桌面应用：大纲、分章写作、断点续写、PDF/TXT 导出"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Lobster Book contributors" }]
+keywords = ["ai", "writing", "tkinter", "deepseek", "pdf"]
+dependencies = [
+  "fpdf2>=2.7,<3",
+  "PyMySQL>=1.0,<2",
+  "cryptography>=41",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<9",
+  "ruff>=0.6,<1",
+]
+
+[project.scripts]
+lobster-book = "lobster_book:main"
+
+[tool.setuptools]
+packages = ["lobster"]
+py-modules = ["lobster_book"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+python_files = ["test_*.py"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "B"]
+# E501: 项目保留中文长句，不强制折行
+# B905: 需要兼容 Python 3.9，zip(strict=) 3.10 才可用
+ignore = ["E501", "B905"]
