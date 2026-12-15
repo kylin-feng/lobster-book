@@ -4,6 +4,7 @@ import copy
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
 import time
@@ -27,26 +28,64 @@ def _lock_for(path: str) -> threading.RLock:
 
 SENSITIVE_KEYS = ("api_key", "device_id", "proxy", "plaza_books")
 
+# 无法解析的损坏备份没有 JSON 结构可用，只能按文本清理敏感值。
+_REDACT_KEY_NAMES = r"(?:api[_-]?key|device[_-]?id|proxy|plaza[_-]?books|pwd|password)"
+_REDACT_QUOTED_RE = re.compile(
+    rf"(?i)({_REDACT_KEY_NAMES}[\"']?\s*[:=]\s*)([\"'])(?:(?!\2).)*\2")
+_REDACT_UNQUOTED_RE = re.compile(
+    rf"(?i)({_REDACT_KEY_NAMES}[\"']?\s*[:=]\s*)(?![\"'])([^\s,}}\]]+)")
+_REDACT_TOKEN_RE = re.compile(r"sk-[A-Za-z0-9_\-]{8,}")
+
+
+def _read_text_any(path: str) -> str:
+    """按 BOM 识别 UTF-8/UTF-16/UTF-32，避免损坏备份里的 Key 因编码漏检。"""
+    with open(path, "rb") as f:
+        raw = f.read()
+    if raw[:4] in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff"):
+        return raw.decode("utf-32", errors="replace")
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16", errors="replace")
+    return raw.decode("utf-8-sig", errors="replace")
+
+
+def redact_sensitive_text(text: str) -> str:
+    """清理损坏文本里的 API Key / 设备 ID / 代理等敏感值（尽力而为）。"""
+    text = text.replace("\x00", "")
+    text = _REDACT_QUOTED_RE.sub(
+        lambda m: f"{m.group(1)}{m.group(2)}<redacted>{m.group(2)}", text)
+    text = _REDACT_UNQUOTED_RE.sub(lambda m: f"{m.group(1)}<redacted>", text)
+    return _REDACT_TOKEN_RE.sub("sk-<redacted>", text)
+
 
 def _backup_corrupt(path: str) -> Optional[str]:
     """把损坏/非法配置另存为 600 权限备份，并移除活动文件。
 
-    可解析为 dict 的备份会剔除非必要的敏感键，避免旧 Key 残留在 .bak 中。
+    - 可解析为 dict 的备份会剔除非必要的敏感键；
+    - 不可解析或非 dict 的备份按文本脱敏，避免旧 Key 残留在 .bak 中。
     """
     if not os.path.exists(path):
         return None
     backup = f"{path}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}.bak"
     try:
         loaded = None
+        raw_text = None
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-        except (OSError, ValueError):
-            loaded = None
+            raw_text = _read_text_any(path)
+        except OSError:
+            raw_text = None
+        if raw_text is not None:
+            try:
+                loaded = json.loads(raw_text)
+            except ValueError:
+                loaded = None
         if isinstance(loaded, dict):
             payload = {k: v for k, v in loaded.items() if k not in SENSITIVE_KEYS}
             with open(backup, "w", encoding="utf-8") as f:
                 json.dump(payload, f, ensure_ascii=False, indent=2)
+            os.remove(path)
+        elif raw_text is not None:
+            with open(backup, "w", encoding="utf-8") as f:
+                f.write(redact_sensitive_text(raw_text))
             os.remove(path)
         else:
             os.replace(path, backup)

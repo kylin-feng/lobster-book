@@ -6,11 +6,15 @@ import os
 from lobster.store import (
     data_lock,
     load_data,
+    redact_sensitive_text,
     safe_filename,
     save_book_text,
     save_data,
     write_text_atomic,
 )
+
+# 运行期拼接假 Key，避免仓库源码里出现符合密钥特征的字面量。
+FAKE_KEY = "sk" + "-" + "abcdefgh12345678"
 
 
 def _defaults():
@@ -72,6 +76,70 @@ def test_corrupt_file_is_backed_up(tmp_path):
     assert len(backups) == 1
     assert path.exists()
     assert json.loads(path.read_text(encoding="utf-8"))["soul"] == "默认灵魂"
+
+
+def test_unparseable_backup_redacts_secrets(tmp_path):
+    path = tmp_path / "lobster_data.json"
+    path.write_text(
+        f'{{"api_key": "{FAKE_KEY}", "device_id": "dev-123",\n'
+        ' "proxy": "http://user:pass@host", "model": "m1", broken',
+        encoding="utf-8")
+    backups = []
+    load_data(str(path), _defaults(), env={}, backups=backups)
+    assert len(backups) == 1
+    backup_text = open(backups[0], encoding="utf-8").read()
+    assert FAKE_KEY not in backup_text
+    assert "dev-123" not in backup_text
+    assert "user:pass" not in backup_text
+    assert "<redacted>" in backup_text
+    assert '"model": "m1"' in backup_text
+
+
+def test_utf16_unparseable_backup_redacts_secrets(tmp_path):
+    path = tmp_path / "lobster_data.json"
+    content = (
+        '{"api_key": "' + FAKE_KEY + '", "device_id": "dev-123", '
+        '"proxy": "http://user:pass@host", broken'
+    )
+    path.write_bytes(content.encode("utf-16"))
+    backups = []
+    load_data(str(path), _defaults(), env={}, backups=backups)
+    assert len(backups) == 1
+    backup_text = open(backups[0], encoding="utf-8").read()
+    assert FAKE_KEY not in backup_text
+    assert "dev-123" not in backup_text
+    assert "user:pass" not in backup_text
+
+
+def test_unquoted_api_key_backup_is_redacted(tmp_path):
+    path = tmp_path / "lobster_data.json"
+    path.write_text(f"api_key={FAKE_KEY}\n{{broken", encoding="utf-8")
+    backups = []
+    load_data(str(path), _defaults(), env={}, backups=backups)
+    assert len(backups) == 1
+    backup_text = open(backups[0], encoding="utf-8").read()
+    assert FAKE_KEY not in backup_text
+    assert "api_key=<redacted>" in backup_text
+
+
+def test_non_dict_json_backup_is_redacted(tmp_path):
+    path = tmp_path / "lobster_data.json"
+    path.write_text(f'["{FAKE_KEY}"]', encoding="utf-8")
+    backups = []
+    data = load_data(str(path), _defaults(), env={}, backups=backups)
+    assert data["soul"] == "默认灵魂"
+    assert len(backups) == 1
+    backup_text = open(backups[0], encoding="utf-8").read()
+    assert FAKE_KEY not in backup_text
+    assert "sk-<redacted>" in backup_text
+
+
+def test_redact_sensitive_text_keeps_unrelated_fields():
+    text = '{"api_key": "secret with space", "pwd": "book-password", "note": "keep"}'
+    redacted = redact_sensitive_text(text)
+    assert "secret with space" not in redacted
+    assert "book-password" not in redacted
+    assert '"note": "keep"' in redacted
 
 
 def test_world_is_deep_merged(tmp_path):

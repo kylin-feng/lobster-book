@@ -27,6 +27,57 @@ def app(monkeypatch, tmp_path):
         pass
 
 
+class _StubWidget:
+    """只为 _check_session 提供 get/config 的最小替身，不创建 Tk 窗口。"""
+
+    def __init__(self, value=""):
+        self.value = value
+        self.state = None
+        self.label = None
+
+    def get(self):
+        return self.value
+
+    def config(self, **kwargs):
+        if "state" in kwargs:
+            self.state = kwargs["state"]
+        if "text" in kwargs:
+            self.label = kwargs["text"]
+
+
+def _stub_app(title):
+    app = object.__new__(lobster_book.LobsterBookApp)
+    app.w_title = _StubWidget(title)
+    app.w_resume_btn = _StubWidget()
+    return app
+
+
+def test_check_session_ignores_string_written_paths(monkeypatch):
+    monkeypatch.setattr(lobster_book, "_load_session",
+                        lambda title: {"written_paths": "第一章"})
+    app = _stub_app("坏档")
+    app._check_session()
+    assert app.w_resume_btn.state == "disabled"
+    assert app.w_resume_btn.label == "⟳  续写上次"
+
+
+def test_check_session_enables_resume_for_list_written_paths(monkeypatch):
+    monkeypatch.setattr(lobster_book, "_load_session",
+                        lambda title: {"written_paths": ["第一章", "第二章"]})
+    app = _stub_app("正常")
+    app._check_session()
+    assert app.w_resume_btn.state == "normal"
+    assert "2" in app.w_resume_btn.label
+
+
+def test_check_session_disabled_for_empty_written_paths(monkeypatch):
+    monkeypatch.setattr(lobster_book, "_load_session",
+                        lambda title: {"written_paths": []})
+    app = _stub_app("空档")
+    app._check_session()
+    assert app.w_resume_btn.state == "disabled"
+
+
 def test_resume_restores_session_metadata_and_world(app, monkeypatch):
     session = {
         "title": "长篇测试",

@@ -48,6 +48,8 @@ def test_session_has_progress():
     assert session_has_progress({}) is False
     assert session_has_progress({"written_paths": []}) is False
     assert session_has_progress({"written_paths": ["第一章"]}) is True
+    assert session_has_progress({"written_paths": "第一章"}) is False
+    assert session_has_progress({"written_paths": 3}) is False
     assert session_has_progress(None) is False
 
 
@@ -96,6 +98,43 @@ def test_restore_resume_fields_rejects_invalid_metadata():
 
 def test_task_session_key_is_scoped():
     assert task_session_key("同名", "t1") == "同名__task_t1"
+
+
+def test_short_session_filename_keeps_legacy_path(tmp_path):
+    assert os.path.basename(session_path("我的书", str(tmp_path))) == "我的书.json"
+
+
+def test_long_title_task_sessions_are_unique(tmp_path):
+    title = "超长书名" * 20
+    first_key = task_session_key(title, "t1")
+    second_key = task_session_key(title, "t2")
+    first = save_session(first_key, {"written_paths": ["第一章"]}, str(tmp_path))
+    second = save_session(second_key, {"written_paths": ["第二章"]}, str(tmp_path))
+    assert first != second
+    assert load_session(first_key, str(tmp_path))["written_paths"] == ["第一章"]
+    assert load_session(second_key, str(tmp_path))["written_paths"] == ["第二章"]
+
+
+def test_long_title_queue_sessions_are_unique(tmp_path):
+    title = "长" * 80
+    first_key = f"{title}__aaaaaaaa"
+    second_key = f"{title}__bbbbbbbb"
+    first = save_session(first_key, {"written_paths": ["甲"]}, str(tmp_path))
+    second = save_session(second_key, {"written_paths": ["乙"]}, str(tmp_path))
+    assert first != second
+    assert load_session(first_key, str(tmp_path))["written_paths"] == ["甲"]
+    assert load_session(second_key, str(tmp_path))["written_paths"] == ["乙"]
+
+
+def test_long_titles_shared_prefix_do_not_collide(tmp_path):
+    prefix = "相" * 50
+    first = session_path(prefix + "甲", str(tmp_path))
+    second = session_path(prefix + "乙", str(tmp_path))
+    assert first != second
+    # sanitize 后同名（/ 与 : 都变 _）的两个长键也应落到不同文件
+    slash = session_path(prefix + "/", str(tmp_path))
+    colon = session_path(prefix + ":", str(tmp_path))
+    assert slash != colon
 
 
 def test_legacy_session_without_task_id_is_not_taken_over(tmp_path):

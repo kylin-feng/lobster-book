@@ -353,18 +353,8 @@ class LobsterBookApp(tk.Tk):
                                       command=self._resume_writing)
         self.w_resume_btn.pack(fill="x", padx=12, pady=2)
 
-        def _check_session(event=None):
-            t = self.w_title.get().strip() or "未命名书籍"
-            sess = _load_session(t)
-            if sess.get("written_paths"):
-                done = len(sess["written_paths"])
-                self.w_resume_btn.config(
-                    state="normal",
-                    text=f"⟳  续写（已完成 {done} 节）")
-            else:
-                self.w_resume_btn.config(state="disabled", text="⟳  续写上次")
-        self.w_title.bind("<KeyRelease>", _check_session)
-        _check_session()
+        self.w_title.bind("<KeyRelease>", self._check_session)
+        self._check_session()
 
         self.w_stop_btn = tk.Button(left, text="⏹  停止", font=SANS_B,
                                     bg="#555", fg="#fff",
@@ -458,6 +448,18 @@ class LobsterBookApp(tk.Tk):
 
     def _resume_writing(self):
         self._start_writing(resume=True)
+
+    def _check_session(self, event=None):
+        """按当前书名刷新「续写上次」；written_paths 非列表的坏档不启用。"""
+        t = self.w_title.get().strip() or "未命名书籍"
+        sess = _load_session(t)
+        if session_has_progress(sess):
+            done = len(sess["written_paths"])
+            self.w_resume_btn.config(
+                state="normal",
+                text=f"⟳  续写（已完成 {done} 节）")
+        else:
+            self.w_resume_btn.config(state="disabled", text="⟳  续写上次")
 
     def _on_close(self):
         active_jobs = [j for j in self._jobs.values() if not j.done]

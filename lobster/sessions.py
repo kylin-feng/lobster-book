@@ -1,11 +1,14 @@
 """断点续写存档：JSON 原子写入用户目录，不放入仓库。"""
 
+import hashlib
 import json
 import os
 from typing import Mapping, Optional
 
 from .defaults import BOOK_SCALES, DEFAULT_WORLD, GENRES, STYLES
 from .store import safe_filename, write_text_atomic
+
+SESSION_STEM_LIMIT = 50
 
 
 def session_has_progress(session: Optional[Mapping]) -> bool:
@@ -89,8 +92,22 @@ def session_dir(base_dir: Optional[str] = None) -> str:
     return directory
 
 
+def session_filename(key: str) -> str:
+    """把断点键转成文件名；超长键追加完整键的短哈希，避免后缀被截断。
+
+    定时任务键（__task_<id>）与队列键（__<job_id>）的后缀位于书名之后，
+    旧实现整体截断 50 字符会让长书名任务共用同一个断点文件。
+    短键保持旧文件名，已有断点无需迁移。
+    """
+    full = safe_filename(key, 4096)
+    if len(full) <= SESSION_STEM_LIMIT:
+        return f"{full}.json"
+    digest = hashlib.sha256((key or "book").encode("utf-8")).hexdigest()[:10]
+    return f"{full[:SESSION_STEM_LIMIT]}-{digest}.json"
+
+
 def session_path(title: str, base_dir: Optional[str] = None) -> str:
-    return os.path.join(session_dir(base_dir), safe_filename(title, 50) + ".json")
+    return os.path.join(session_dir(base_dir), session_filename(title))
 
 
 def save_session(title: str, payload: dict, base_dir: Optional[str] = None) -> str:
